@@ -1,0 +1,59 @@
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore, initializeFirestore } from "firebase-admin/firestore";
+
+function parsePrivateKey(value?: string): string | undefined {
+  return value?.replace(/\\n/g, "\n");
+}
+
+function getAdminApp() {
+  if (getApps().length > 0) {
+    return getApps()[0];
+  }
+
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = parsePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
+
+  if (projectId && clientEmail && privateKey) {
+    return initializeApp({
+      credential: cert({
+        projectId,
+        clientEmail,
+        privateKey,
+      }),
+    });
+  }
+
+  return initializeApp();
+}
+
+type FirebaseAdminCache = {
+  app?: ReturnType<typeof getAdminApp>;
+  auth?: ReturnType<typeof getAuth>;
+  db?: ReturnType<typeof getFirestore>;
+};
+
+const globalCache = globalThis as typeof globalThis & {
+  __evodocFirebaseAdmin?: FirebaseAdminCache;
+};
+
+const cache = globalCache.__evodocFirebaseAdmin ?? {};
+const app = cache.app ?? getAdminApp();
+const adminAuth = cache.auth ?? getAuth(app);
+const adminDb =
+  cache.db ??
+  initializeFirestore(
+    app,
+    {
+      ignoreUndefinedProperties: true,
+    } as Parameters<typeof initializeFirestore>[1],
+  );
+
+globalCache.__evodocFirebaseAdmin = {
+  app,
+  auth: adminAuth,
+  db: adminDb,
+};
+
+export { adminAuth, adminDb };
